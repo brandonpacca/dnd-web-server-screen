@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atlante — Creatore di mappe fantasy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=IM+Fell+English:ital@0;1&family=MedievalSharp&family=Uncial+Antiqua&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">✦</span> Atlante</div>
+    <div class="group">
+      <button data-action="new" title="Nuova mappa">Nuova</button>
+      <button data-action="open" title="Importa una mappa (.atlas.json) o un'immagine di riferimento (Ctrl+O)">Importa</button>
+      <button data-action="save" title="Esporta il progetto modificabile (.atlas.json) (Ctrl+S)">Esporta progetto</button>
+      <button data-action="export" class="primary" title="Esporta l'immagine della mappa (PNG/JPEG)">Esporta immagine</button>
+    </div>
+    <div class="group">
+      <button data-action="generate" class="accent" title="Genera un mondo casuale">✨ Genera mondo</button>
+    </div>
+    <div class="group">
+      <button data-action="undo" title="Annulla (Ctrl+Z)">↶</button>
+      <button data-action="redo" title="Ripeti (Ctrl+Y)">↷</button>
+      <button data-action="zoom-out" title="Riduci">−</button>
+      <button data-action="fit" title="Adatta alla finestra (0)">Adatta</button>
+      <button data-action="zoom-in" title="Ingrandisci">+</button>
+    </div>
+    <div class="spacer"></div>
+    <input id="map-name" class="map-name" type="text" value="Nuova mappa" title="Nome della mappa" spellcheck="false">
+  </header>
+
+  <div class="main">
+    <nav class="toolbar" id="toolbar">
+      <button data-tool="select" title="Seleziona e sposta (V)"><span>⬚</span><small>Seleziona</small></button>
+      <button data-tool="pan" title="Sposta la vista (H, oppure Spazio + trascina)"><span>✋</span><small>Vista</small></button>
+      <hr>
+      <button data-tool="brush" title="Pennello terreno (B)"><span>🖌</span><small>Terreno</small></button>
+      <button data-tool="fill" title="Riempi area (G)"><span>🪣</span><small>Riempi</small></button>
+      <hr>
+      <button data-tool="stamp" title="Icone (S)"><span>⛰</span><small>Icone</small></button>
+      <button data-tool="path" title="Fiumi, strade e confini (P)"><span>〰</span><small>Percorsi</small></button>
+      <button data-tool="label" title="Testo ed etichette (T)"><span>𝔄</span><small>Testo</small></button>
+    </nav>
+
+    <div class="viewport" id="viewport">
+      <canvas id="view"></canvas>
+      <div class="drop-hint" id="drop-hint">Rilascia qui una mappa <b>.atlas.json</b> o un'immagine di riferimento</div>
+      <div class="status" id="status"><span id="status-zoom">100%</span><span id="status-pos"></span><span id="status-hint"></span></div>
+      <div class="toast" id="toast"></div>
+      <div class="busy" id="busy"><div class="spinner"></div><span>Elaborazione…</span></div>
+    </div>
+
+    <aside class="panel" id="panel">
+      <!-- opzioni degli strumenti -->
+      <section class="tool-opts" data-for="select">
+        <h3>Seleziona</h3>
+        <p class="hint">Clicca un elemento per selezionarlo, trascinalo per spostarlo. <kbd>Canc</kbd> elimina, <kbd>Ctrl+D</kbd> duplica.</p>
+      </section>
+      <section class="tool-opts" data-for="pan">
+        <h3>Vista</h3>
+        <p class="hint">Trascina per spostarti. Rotella per lo zoom. Tasto centrale o <kbd>Spazio</kbd> funzionano con ogni strumento.</p>
+      </section>
+      <section class="tool-opts" data-for="brush">
+        <h3>Pennello terreno</h3>
+        <div class="biomes" id="brush-biomes"></div>
+        <label>Dimensione <output id="o-brush-size"></output>
+          <input type="range" id="brush-size" min="6" max="400" step="2"></label>
+        <label>Irregolarità bordi <output id="o-brush-rough"></output>
+          <input type="range" id="brush-rough" min="0" max="1" step="0.05"></label>
+        <label>Dipingi su
+          <select id="brush-mode">
+            <option value="all">Tutto</option>
+            <option value="land">Solo terra (non allarga le coste)</option>
+            <option value="water">Solo acqua</option>
+          </select></label>
+        <p class="hint">Usa <b>Acqua</b> come gomma. <kbd>[</kbd> <kbd>]</kbd> cambiano la dimensione.</p>
+      </section>
+      <section class="tool-opts" data-for="fill">
+        <h3>Riempi area</h3>
+        <div class="biomes" id="fill-biomes"></div>
+        <p class="hint">Clicca su una regione per riempirla con il terreno scelto.</p>
+      </section>
+      <section class="tool-opts" data-for="stamp">
+        <h3>Icone</h3>
+        <div id="icon-palette" class="icon-palette"></div>
+        <label>Dimensione <output id="o-stamp-size"></output>
+          <input type="range" id="stamp-size" min="10" max="300" step="2"></label>
+        <label>Variazione casuale <output id="o-stamp-jitter"></output>
+          <input type="range" id="stamp-jitter" min="0" max="0.6" step="0.05"></label>
+        <label class="check"><input type="checkbox" id="stamp-scatter"> Pennello a spargimento (foreste, catene…)</label>
+        <div id="scatter-opts">
+          <label>Raggio pennello <output id="o-stamp-radius"></output>
+            <input type="range" id="stamp-radius" min="20" max="400" step="5"></label>
+          <label>Densità <output id="o-stamp-density"></output>
+            <input type="range" id="stamp-density" min="0.1" max="1" step="0.05"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="stamp-landonly"> Solo sulla terraferma (alberi, monti…)</label>
+      </section>
+      <section class="tool-opts" data-for="path">
+        <h3>Percorsi</h3>
+        <div class="seg" id="path-styles">
+          <button data-style="river">Fiume</button>
+          <button data-style="road">Strada</button>
+          <button data-style="trail">Sentiero</button>
+          <button data-style="border">Confine</button>
+          <button data-style="wall">Mura</button>
+        </div>
+        <label>Spessore <output id="o-path-width"></output>
+          <input type="range" id="path-width" min="1" max="30" step="0.5"></label>
+        <p class="hint">Trascina sulla mappa per disegnare a mano libera.</p>
+      </section>
+      <section class="tool-opts" data-for="label">
+        <h3>Testo</h3>
+        <label>Carattere
+          <select id="label-font"></select></label>
+        <label>Dimensione <output id="o-label-size"></output>
+          <input type="range" id="label-size" min="8" max="200" step="1"></label>
+        <p class="hint">Clicca sulla mappa per aggiungere un'etichetta, poi modificane il testo qui sotto.</p>
+      </section>
+
+      <!-- proprietà selezione -->
+      <section id="props" class="props hidden"></section>
+
+      <!-- impostazioni mappa -->
+      <section class="settings">
+        <h3>Mappa</h3>
+        <label>Stile
+          <select id="set-theme"></select></label>
+        <div class="two">
+          <label class="check"><input type="checkbox" id="set-coast"> Linee costiere</label>
+          <label class="check"><input type="checkbox" id="set-paper"> Texture carta</label>
+          <label class="check"><input type="checkbox" id="set-vignette"> Vignettatura</label>
+          <label class="check"><input type="checkbox" id="set-frame"> Cornice</label>
+        </div>
+        <label>Griglia
+          <select id="set-grid">
+            <option value="none">Nessuna</option>
+            <option value="square">Quadrata</option>
+            <option value="hex">Esagonale</option>
+          </select></label>
+        <div class="two" id="grid-opts">
+          <label>Passo <output id="o-grid-size"></output><input type="range" id="set-grid-size" min="20" max="300" step="5"></label>
+          <label>Opacità <output id="o-grid-opacity"></output><input type="range" id="set-grid-opacity" min="0.05" max="1" step="0.05"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="set-scale"> Scala grafica</label>
+        <div class="two" id="scale-opts">
+          <label>Valore <input type="number" id="set-scale-value" min="1" step="1"></label>
+          <label>Unità <input type="text" id="set-scale-unit" maxlength="12"></label>
+        </div>
+        <h4>Livelli visibili</h4>
+        <div class="two">
+          <label class="check"><input type="checkbox" id="layer-stamps"> Icone</label>
+          <label class="check"><input type="checkbox" id="layer-paths"> Percorsi</label>
+          <label class="check"><input type="checkbox" id="layer-labels"> Testi</label>
+          <label class="check"><input type="checkbox" id="layer-images"> Riferimenti</label>
+        </div>
+        <p class="hint small" id="map-info"></p>
+      </section>
+    </aside>
+  </div>
+
+  <!-- Modali -->
+  <dialog id="dlg-new">
+    <form method="dialog">
+      <h2>Nuova mappa</h2>
+      <label>Dimensione
+        <select name="size">
+          <option value="small">Piccola — 1600 × 1100</option>
+          <option value="medium" selected>Media — 2400 × 1600</option>
+          <option value="large">Grande — 3200 × 2200</option>
+          <option value="square">Quadrata — 2000 × 2000</option>
+          <option value="portrait">Verticale — 1600 × 2200</option>
+        </select></label>
+      <label>Partenza
+        <select name="start">
+          <option value="ocean">Oceano (disegna i continenti)</option>
+          <option value="land">Terraferma (regione / mappa locale)</option>
+          <option value="generate">Genera un mondo casuale</option>
+        </select></label>
+      <p class="hint">La mappa attuale verrà sostituita. Esporta il progetto prima se vuoi conservarla.</p>
+      <menu><button value="cancel">Annulla</button><button value="ok" class="primary">Crea</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-generate">
+    <form method="dialog">
+      <h2>Genera mondo</h2>
+      <div class="two">
+        <label>Tipo
+          <select name="type">
+            <option value="continent">Continente</option>
+            <option value="twin">Due continenti</option>
+            <option value="archipelago">Arcipelago</option>
+            <option value="islands">Isole sparse</option>
+            <option value="inland">Regione interna</option>
+          </select></label>
+        <label>Seme <span class="row"><input name="seed" type="text" spellcheck="false"><button type="button" id="gen-reseed" title="Nuovo seme">🎲</button></span></label>
+      </div>
+      <label>Quantità di terra <output></output><input type="range" name="land" min="0.15" max="0.75" step="0.01" value="0.4"></label>
+      <label>Frastagliatura <output></output><input type="range" name="rough" min="0.35" max="0.7" step="0.01" value="0.52"></label>
+      <label>Scala dei rilievi <output></output><input type="range" name="scale" min="0.6" max="2.5" step="0.05" value="1"></label>
+      <label>Clima (freddo ↔ caldo) <output></output><input type="range" name="temp" min="-0.4" max="0.4" step="0.02" value="0"></label>
+      <div class="two">
+        <label class="check"><input type="checkbox" name="decorate" checked> Montagne e foreste</label>
+        <label class="check"><input type="checkbox" name="rivers" checked> Fiumi</label>
+        <label>Insediamenti <output></output><input type="range" name="towns" min="0" max="20" step="1" value="8"></label>
+        <label class="check"><input type="checkbox" name="replace" checked> Sostituisci icone e testi</label>
+      </div>
+      <menu><button value="cancel">Annulla</button><button value="ok" class="primary">Genera</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-export">
+    <form method="dialog">
+      <h2>Esporta immagine</h2>
+      <label>Formato
+        <select name="format">
+          <option value="png">PNG (qualità massima)</option>
+          <option value="jpeg">JPEG (file più leggero)</option>
+          <option value="webp">WebP</option>
+        </select></label>
+      <label>Risoluzione
+        <select name="scale">
+          <option value="0.5">50%</option>
+          <option value="1" selected>100%</option>
+          <option value="2">200% (stampa)</option>
+        </select></label>
+      <p class="hint" id="export-size"></p>
+      <menu><button value="cancel">Annulla</button><button value="ok" class="primary">Scarica</button></menu>
+    </form>
+  </dialog>
+
+  <input type="file" id="file-input" accept=".json,.atlas.json,application/json,image/*" hidden>
+
+  <script src="js/noise.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

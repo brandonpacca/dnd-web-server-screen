@@ -1,0 +1,10 @@
+{
+  "name": "dnd-web-server-screen",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Companion lato server per dnd-web-gamemaster-screen e dnd-web-player-screen. Include Atlante, creatore di mappe fantasy.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "UNLICENSED"
+}
